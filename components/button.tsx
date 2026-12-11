@@ -1,37 +1,50 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-const styles = {
-  primary: "bg-accent text-white hover:bg-[#0c3128]",
-  secondary:
-    "border border-stone-300 bg-white text-stone-900 hover:bg-stone-50",
-} as const;
-
 type ButtonProps = {
   children: ReactNode;
-  variant?: keyof typeof styles;
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "md" | "lg" | "xl";
   href?: string;
   type?: "button" | "submit";
   disabled?: boolean;
+  block?: boolean;
+  className?: string;
+  onClick?: () => void;
 };
 
 export function Button({
   children,
   variant = "primary",
+  size = "md",
   href,
   type = "button",
   disabled = false,
+  block = false,
+  className = "",
+  onClick,
 }: ButtonProps) {
-  const className = `inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-sm font-semibold sm:w-auto ${styles[variant]} disabled:cursor-not-allowed disabled:opacity-60`;
+  const classes = [
+    "btn",
+    `btn-${variant}`,
+    size === "lg" ? "btn-lg" : "",
+    size === "xl" ? "btn-xl" : "",
+    block ? "btn-block" : "",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   if (href) {
     return (
-      <Link href={href} className={className}>
+      <Link href={href} className={classes} aria-disabled={disabled || undefined}>
         {children}
       </Link>
     );
   }
+
   return (
-    <button type={type} className={className} disabled={disabled}>
+    <button type={type} className={classes} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   );

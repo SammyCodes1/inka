@@ -2,7 +2,7 @@
 
 AI invoicing and payment follow-up for freelancers.
 
-This repository is a scaffold. Sign-in is Google only. Inka never sends email. Reminders stay in the app, and follow-up messages are copied by the freelancer.
+Sign-in is Google only. Inka never sends email. Reminders stay in the app, and follow-up messages are copied by the freelancer. The desk can draft an invoice from a sentence and record a payment in this browser. A public invoice is published when the database is connected. `/i/specimen` shows the document.
 
 ## Scripts
 
