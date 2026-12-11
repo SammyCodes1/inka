@@ -1,5 +1,12 @@
+import { eq } from "drizzle-orm";
 import { parseFollowupCommand, parsePaymentCommand } from "@/lib/agent/payment-command";
+import { parseCommand } from "@/lib/ai/parse-command";
+import { isCurrency } from "@/lib/currencies";
+import { todayIso } from "@/lib/dates";
+import { getDb } from "@/lib/db/client";
+import { users } from "@/lib/db/schema";
 import { confirmPayment, findOpenInvoices } from "@/lib/invoices/store";
+import { todayInZone } from "@/lib/reminders/schedule";
 import { requireUserId } from "@/lib/session";
 
 export async function POST(request: Request) {
@@ -66,10 +73,19 @@ export async function POST(request: Request) {
     return Response.json({ kind: "followup", invoiceId: matches[0].id });
   }
 
-  return Response.json({
-    kind: "message",
-    text: "Try: Tunde paid half. Or: Draft a follow-up for Tunde.",
-  });
+  const db = getDb();
+  const user = await db
+    .select({ timezone: users.timezone, defaultCurrency: users.defaultCurrency })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const timeZone = user[0]?.timezone || "UTC";
+  const currency = user[0]?.defaultCurrency && isCurrency(user[0].defaultCurrency) ? user[0].defaultCurrency : "USD";
+  const today = todayInZone(new Date(), timeZone) || todayIso();
+  const parsed = await parseCommand(message, { today, timeZone, currency });
+  if (parsed.kind === "draft") return Response.json({ kind: "draft", draft: parsed.draft });
+  if (parsed.kind === "question") return Response.json({ kind: "question", question: parsed.question });
+  return Response.json({ kind: "message", text: parsed.message });
   } catch {
     return Response.json({ kind: "message", text: "That line could not be read." });
   }

@@ -36,6 +36,9 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="nav-actions">
+          <Link href="/demo" className="nav-login">
+            View demo
+          </Link>
           <Link href="/login" className="nav-login">
             Log in
           </Link>
@@ -64,6 +67,9 @@ export function SiteHeader() {
               {link.label}
             </Link>
           ))}
+          <Link href="/demo" onClick={() => dialogRef.current?.close()}>
+            View demo
+          </Link>
           <Link href="/login" onClick={() => dialogRef.current?.close()}>
             Log in
           </Link>

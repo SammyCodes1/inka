@@ -27,6 +27,11 @@ export default function LoginPage() {
               Continue with Google
             </Button>
           </form>
+          <p style={{ marginTop: 16 }}>
+            <a className="more-link" href="/demo">
+              View demo
+            </a>
+          </p>
         </section>
       </main>
     </>

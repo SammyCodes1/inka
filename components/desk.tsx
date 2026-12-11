@@ -175,22 +175,51 @@ export function Desk() {
   async function submitCommand() {
     setError("");
     setCopied("");
-    if (/\bpaid\b/i.test(command) || /follow-?up/i.test(command)) {
+    try {
       const response = await fetch("/api/agent", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message: command }),
       });
-      const body = (await response.json()) as AgentCard & { error?: string };
-      if (!response.ok) {
-        setError(body.error ?? "The line was not read.");
+      const body = (await response.json()) as Record<string, unknown>;
+      if (response.ok && body.kind === "draft" && body.draft && typeof body.draft === "object") {
+        const draftBody = body.draft as {
+          clientName: string;
+          description: string;
+          unitPriceMinor: number;
+          currency: DraftForm["currency"];
+          quantity: string;
+          dueInDays?: number;
+        };
+        setDraft({
+          clientName: draftBody.clientName,
+          description: draftBody.description,
+          amount: decimalFromMinor(draftBody.unitPriceMinor),
+          currency: draftBody.currency,
+          quantity: draftBody.quantity,
+          dueInDays: draftBody.dueInDays ? String(draftBody.dueInDays) : "",
+          notes: "",
+        });
+        setCard(null);
+        setIssued(null);
+        setMessage("Done. Check the draft, then approve it. Nothing is sent.");
         return;
       }
-      setCard(body);
-      setDraft(null);
-      setReading(null);
-      if (body.kind === "message") setMessage(body.text);
-      return;
+      if (response.ok && body.kind === "question" && typeof body.question === "string") {
+        setDraft(null);
+        setCard(null);
+        setError(body.question);
+        return;
+      }
+      if (response.ok && typeof body.kind === "string") {
+        setCard(body as AgentCard);
+        setDraft(null);
+        setReading(null);
+        if (body.kind === "message" && typeof body.text === "string") setMessage(body.text);
+        return;
+      }
+    } catch {
+      // The local reader still handles a few fixed sentences.
     }
     const result = interpretCommand(command, workspace.settings.defaultCurrency);
     setReading(result);
