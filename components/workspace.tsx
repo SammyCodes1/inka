@@ -39,6 +39,8 @@ export type DeskSettings = {
   businessName: string;
   paymentNote: string;
   defaultCurrency: Currency;
+  timezone: string;
+  needsOnboarding: boolean;
 };
 
 type DeskState = {
@@ -61,9 +63,11 @@ type WorkspaceValue = {
 };
 
 const emptySettings: DeskSettings = {
-  businessName: "Your studio",
+  businessName: "",
   paymentNote: "Pay from the details you already have, then tell me it arrived.",
   defaultCurrency: "USD",
+  timezone: "Africa/Lagos",
+  needsOnboarding: false,
 };
 
 const WorkspaceContext = createContext<WorkspaceValue | null>(null);
@@ -109,6 +113,8 @@ function readState(raw: string | null): DeskState | null {
         businessName: parsed.settings.businessName || emptySettings.businessName,
         paymentNote: parsed.settings.paymentNote || emptySettings.paymentNote,
         defaultCurrency: parsed.settings.defaultCurrency,
+        timezone: parsed.settings.timezone || emptySettings.timezone,
+        needsOnboarding: false,
       },
       invoices: invoices.map((invoice) => ({
         ...invoice,
@@ -137,7 +143,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const stored = readState(localStorage.getItem(STORAGE_KEY));
       let invoices = stored?.invoices ?? [];
       let nextSequence = stored?.nextSequence ?? invoices.length + 1;
-      const settings = stored?.settings ?? emptySettings;
+      let settings = stored?.settings ?? emptySettings;
+      try {
+        const settingsResponse = await fetch("/api/settings");
+        if (settingsResponse.ok) {
+          const profile = (await settingsResponse.json()) as DeskSettings;
+          if (profile && typeof profile.defaultCurrency === "string") settings = { ...emptySettings, ...profile };
+        }
+      } catch {
+        // Keep the studio details already stored in this browser.
+      }
       try {
         const response = await fetch("/api/invoices");
         if (response.ok) {
@@ -186,7 +201,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       settings: state.settings,
       invoices: state.invoices,
       saveSettings(settings) {
-        setState((current) => ({ ...current, settings }));
+        setState((current) => ({ ...current, settings: { ...settings, needsOnboarding: false } }));
       },
       syncPayment(number, amountMinor) {
         setState((current) => ({

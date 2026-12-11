@@ -18,7 +18,7 @@ export default async function SignedInLayout({
 
   return (
     <WorkspaceProvider>
-      <AppChrome>
+      <AppChrome userName={session.user.name ?? session.user.email ?? "You"} userImage={session.user.image ?? null}>
         <main id="main" tabIndex={-1}>
           <p className="mobile-help">
             Email is off. <Link href="/app#reminders">Reminders stay in the app.</Link>

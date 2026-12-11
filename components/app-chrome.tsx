@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { signOutAction } from "@/app/sign-out-action";
 import { BellIcon, ClientIcon, DeskIcon, InvoiceIcon, SettingsIcon } from "@/components/icons";
 import { useWorkspace } from "@/components/workspace";
 
@@ -18,10 +20,26 @@ function current(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AppChrome({ children }: { children: ReactNode }) {
+export function AppChrome({
+  children,
+  userName,
+  userImage,
+}: {
+  children: ReactNode;
+  userName: string;
+  userImage: string | null;
+}) {
   const pathname = usePathname();
+  const router = useRouter();
   const { settings, ready } = useWorkspace();
-  const businessName = ready ? settings.businessName : "Inka";
+  const businessName = ready && settings.businessName ? settings.businessName : "Inka";
+  const initial = (userName.trim()[0] ?? "I").toUpperCase();
+
+  useEffect(() => {
+    if (!ready || !settings.needsOnboarding) return;
+    if (pathname.startsWith("/app/settings")) return;
+    router.replace("/app/settings?welcome=1");
+  }, [pathname, ready, router, settings.needsOnboarding]);
   return (
     <div className="app-shell">
       <aside className="app-side">
@@ -52,8 +70,24 @@ export function AppChrome({ children }: { children: ReactNode }) {
         </p>
       </aside>
       <div className="app-main">
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <div className="account-bar">
           <ReminderBell />
+          <span className="account-chip">
+            {userImage ? (
+              // Google hosts the avatar. The alt text is the name beside it.
+              <Image className="avatar" src={userImage} alt="" width={32} height={32} />
+            ) : (
+              <span className="avatar" aria-hidden="true">
+                {initial}
+              </span>
+            )}
+            <span className="side-label">{userName}</span>
+          </span>
+          <form action={signOutAction}>
+            <button className="btn btn-ghost" type="submit">
+              Sign out
+            </button>
+          </form>
         </div>
         {children}
       </div>

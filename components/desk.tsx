@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { interpretCommand, type Interpretation } from "@/lib/ai/interpret";
 import { composeFollowup } from "@/lib/ai/messages";
 import { invoiceDraftSchema } from "@/lib/ai/schemas";
@@ -88,6 +88,50 @@ export function Desk() {
   const [tone, setTone] = useState<(typeof tones)[number]>("gentle");
   const [copied, setCopied] = useState("");
   const [card, setCard] = useState<AgentCard | null>(null);
+  const [history, setHistory] = useState<Array<{ id: string; role: "user" | "assistant"; content: string }>>([]);
+
+  useEffect(() => {
+    let ignore = false;
+    async function loadHistory() {
+      const response = await fetch("/api/agent");
+      if (!response.ok) return;
+      const body = (await response.json()) as {
+        messages?: Array<{ id: string; role: "user" | "assistant"; content: string; payload?: Record<string, unknown> }>;
+      };
+      if (ignore || !body.messages) return;
+      setHistory(body.messages.map((item) => ({ id: item.id, role: item.role, content: item.content })));
+      const last = [...body.messages].reverse().find((item) => item.role === "assistant");
+      const payload = last?.payload;
+      if (!payload || typeof payload !== "object") return;
+      if (payload.kind === "draft" && payload.draft && typeof payload.draft === "object") {
+        const draftBody = payload.draft as {
+          clientName: string;
+          description: string;
+          unitPriceMinor: number;
+          currency: DraftForm["currency"];
+          quantity: string;
+          dueInDays?: number;
+        };
+        setDraft({
+          clientName: draftBody.clientName,
+          description: draftBody.description,
+          amount: decimalFromMinor(draftBody.unitPriceMinor),
+          currency: draftBody.currency,
+          quantity: draftBody.quantity,
+          dueInDays: draftBody.dueInDays ? String(draftBody.dueInDays) : "",
+          notes: "",
+        });
+      } else if (payload.kind === "question" && typeof payload.question === "string") {
+        setError(payload.question);
+      } else if (typeof payload.kind === "string" && payload.kind !== "message") {
+        setCard(payload as AgentCard);
+      }
+    }
+    void loadHistory();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const today = todayIso();
   const month = today.slice(0, 7);
@@ -172,6 +216,14 @@ export function Desk() {
     window.dispatchEvent(new Event("inka-reminders"));
   }
 
+  function remember(userText: string, assistantText: string) {
+    setHistory((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role: "user", content: userText },
+      { id: crypto.randomUUID(), role: "assistant", content: assistantText },
+    ]);
+  }
+
   async function submitCommand() {
     setError("");
     setCopied("");
@@ -203,19 +255,23 @@ export function Desk() {
         setCard(null);
         setIssued(null);
         setMessage("Done. Check the draft, then approve it. Nothing is sent.");
+        remember(command, "Here is the draft. Check it, then approve it. Nothing is sent.");
         return;
       }
       if (response.ok && body.kind === "question" && typeof body.question === "string") {
         setDraft(null);
         setCard(null);
         setError(body.question);
+        remember(command, body.question);
         return;
       }
       if (response.ok && typeof body.kind === "string") {
         setCard(body as AgentCard);
         setDraft(null);
         setReading(null);
-        if (body.kind === "message" && typeof body.text === "string") setMessage(body.text);
+        const text = body.kind === "message" && typeof body.text === "string" ? body.text : "Done.";
+        if (body.kind === "message") setMessage(text);
+        remember(command, text);
         return;
       }
     } catch {
@@ -362,6 +418,15 @@ export function Desk() {
 
       <div className="desk-grid" style={{ marginTop: 32 }}>
         <section>
+          {history.length > 0 ? (
+            <div className="transcript" aria-label="Conversation">
+              {history.map((item) => (
+                <p key={item.id} className={item.role === "user" ? "bubble bubble-user" : "bubble bubble-assistant"}>
+                  {item.content}
+                </p>
+              ))}
+            </div>
+          ) : null}
           <form
             onSubmit={(event) => {
               event.preventDefault();
