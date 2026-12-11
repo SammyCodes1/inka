@@ -1,7 +1,18 @@
 import { isCurrency } from "@/lib/currencies";
-import { createSentInvoice } from "@/lib/invoices/store";
+import { createSentInvoice, listInvoicesForUser } from "@/lib/invoices/store";
 import { requireUserId } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
+
+export async function GET() {
+  const userId = await requireUserId();
+  if (!userId) return Response.json({ error: "Sign in required" }, { status: 401 });
+  try {
+    const invoices = await listInvoicesForUser(userId);
+    return Response.json({ invoices });
+  } catch {
+    return Response.json({ error: "Invoices could not be loaded." }, { status: 500 });
+  }
+}
 
 export async function POST(request: Request) {
   const userId = await requireUserId();

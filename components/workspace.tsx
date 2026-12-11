@@ -132,9 +132,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const stored = readState(localStorage.getItem(STORAGE_KEY));
-    if (stored) setState(stored);
-    setReady(true);
+    let ignore = false;
+    async function load() {
+      const stored = readState(localStorage.getItem(STORAGE_KEY));
+      let invoices = stored?.invoices ?? [];
+      let nextSequence = stored?.nextSequence ?? invoices.length + 1;
+      const settings = stored?.settings ?? emptySettings;
+      try {
+        const response = await fetch("/api/invoices");
+        if (response.ok) {
+          const body = (await response.json()) as { invoices?: SessionInvoice[] };
+          const remote = Array.isArray(body.invoices) ? body.invoices : [];
+          const remoteIds = new Set(remote.map((invoice) => invoice.id));
+          const remoteNumbers = new Set(remote.map((invoice) => invoice.number));
+          const localOnly = invoices.filter(
+            (invoice) => !remoteIds.has(invoice.id) && !remoteNumbers.has(invoice.number),
+          );
+          invoices = [...remote, ...localOnly];
+          const highest = remote.reduce((max, invoice) => {
+            const match = /^INV-(\d+)$/.exec(invoice.number);
+            return match ? Math.max(max, Number(match[1])) : max;
+          }, 0);
+          nextSequence = Math.max(nextSequence, highest + 1);
+        }
+      } catch {
+        // Keep the copy already stored in this browser.
+      }
+      if (ignore) return;
+      setState({ settings, invoices, nextSequence });
+      setReady(true);
+    }
+    void load();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   useEffect(() => {

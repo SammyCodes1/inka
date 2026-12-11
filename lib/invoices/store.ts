@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { clients, followups, invoices, invoiceItems, payments, reminders, users } from "@/lib/db/schema";
 import { lineTotal } from "@/lib/invoices/totals";
@@ -237,6 +237,56 @@ export async function recordPayment(input: {
       status: preview.status,
     },
   };
+}
+
+export async function listInvoicesForUser(userId: string) {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: invoices.id,
+      number: invoices.number,
+      currency: invoices.currency,
+      issueDate: invoices.issueDate,
+      dueDate: invoices.dueDate,
+      status: invoices.status,
+      notes: invoices.notes,
+      total: invoices.total,
+      amountPaid: invoices.amountPaid,
+      clientName: clients.name,
+    })
+    .from(invoices)
+    .innerJoin(clients, eq(invoices.clientId, clients.id))
+    .where(eq(invoices.userId, userId))
+    .orderBy(desc(invoices.createdAt));
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+  const items = await db.select().from(invoiceItems).where(inArray(invoiceItems.invoiceId, ids));
+  const history = await db.select().from(payments).where(inArray(payments.invoiceId, ids)).orderBy(desc(payments.paidAt));
+  return rows.map((row) => {
+    const item = items.find((entry) => entry.invoiceId === row.id);
+    return {
+      id: row.id,
+      number: row.number,
+      clientName: row.clientName,
+      description: item?.description ?? "Invoice",
+      currency: row.currency,
+      quantity: item?.quantity ?? "1",
+      unitPriceMinor: item?.unitPrice ?? row.total,
+      totalMinor: row.total,
+      amountPaidMinor: row.amountPaid,
+      status: row.status,
+      issuedOn: row.issueDate,
+      dueDate: row.dueDate,
+      notes: row.notes ?? "",
+      payments: history
+        .filter((payment) => payment.invoiceId === row.id)
+        .map((payment) => ({
+          id: payment.id,
+          amountMinor: payment.amount,
+          paidOn: new Date(payment.paidAt).toISOString().slice(0, 10),
+        })),
+    };
+  });
 }
 
 export async function getInvoiceDetail(userId: string, invoiceId: string) {
